@@ -1,0 +1,100 @@
+
+
+services:
+
+  # ─────────────────────────────────────────
+  # MongoDB
+  # ─────────────────────────────────────────
+  task-mongo:
+    image: mongo:5
+    volumes:
+      - task-mongo-data:/data/db
+    networks:
+      - task-network
+    healthcheck:
+      test: ["CMD", "mongo", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ─────────────────────────────────────────
+  # Redis
+  # ─────────────────────────────────────────
+  task-redis:
+    image: redis:7
+    networks:
+      - task-network
+
+  # ─────────────────────────────────────────
+  # Express API
+  # ─────────────────────────────────────────
+  task-app:
+    build: .
+    command: node index.js
+    ports:
+      - "4000:3000"
+    env_file:
+      - .env
+    networks:
+      - task-network
+    depends_on:
+      task-mongo:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────
+  # Email Worker (2 instances)
+  # handles only email queue
+  # ─────────────────────────────────────────
+  task-email-worker:
+    build: .
+    command: node workers/emailWorker.js
+    env_file:
+      - .env
+    networks:
+      - task-network
+    depends_on:
+      task-mongo:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+
+  # ─────────────────────────────────────────
+  # SMS Worker (2 instances)
+  # handles only sms queue
+  # ─────────────────────────────────────────
+  task-sms-worker:
+    build: .
+    command: node workers/smsWorker.js
+    env_file:
+      - .env
+    networks:
+      - task-network
+    depends_on:
+      task-mongo:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+
+  # ─────────────────────────────────────────
+  # Analytics Worker (2 instances)
+  # handles only analytics queue
+  # ─────────────────────────────────────────
+  task-analytics-worker:
+    build: .
+    command: node workers/analyticsWorker.js
+    env_file:
+      - .env
+    networks:
+      - task-network
+    depends_on:
+      task-mongo:
+        condition: service_healthy
+    deploy:
+      replicas: 2
+
+networks:
+  task-network:
+
+volumes:
+  task-mongo-data:
